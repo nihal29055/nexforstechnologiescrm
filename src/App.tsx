@@ -73,7 +73,7 @@ function applyTheme(mode: ThemeMode) {
 }
 
 export default function App() {
-  const [authState, setAuthState] = useState<"loading" | "guest" | "pending" | "authenticated">("loading");
+  const [authState, setAuthState] = useState<"loading" | "guest" | "pending" | "recovery" | "authenticated">("loading");
   const [authInfo, setAuthInfo] = useState<AuthMeResponse | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
@@ -167,17 +167,30 @@ export default function App() {
   }, [theme]);
 
   useEffect(() => {
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const queryParams = new URLSearchParams(window.location.search);
+    const errDesc = hashParams.get("error_description") || queryParams.get("error_description");
+    if (errDesc) {
+      showToast(errDesc.replace(/\+/g, " "), true);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
     void checkAuth();
     const { data: sub } = supabase.auth.onAuthStateChange((event) => {
       if (event === "SIGNED_OUT") {
         setCurrentUser(null);
         setAuthState("guest");
+      } else if (event === "PASSWORD_RECOVERY") {
+        setAuthState("recovery");
+      } else if (event === "SIGNED_IN" && window.location.hash.includes("type=signup")) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+        void checkAuth();
       }
     });
     return () => {
       sub.subscription.unsubscribe();
     };
-  }, [checkAuth]);
+  }, [checkAuth, showToast]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -635,6 +648,22 @@ export default function App() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (authState === "recovery") {
+    return (
+      <AuthScreen
+        workspace={authInfo?.workspace || { brandName: "Nexford Technologies", brandMark: "NF" }}
+        initialMode="reset"
+        onAuthenticated={async () => {
+          await checkAuth();
+        }}
+        onResetComplete={() => {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          void checkAuth();
+        }}
+      />
     );
   }
 

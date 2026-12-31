@@ -6,14 +6,17 @@ import BrandMark from "./BrandMark";
 
 interface Props {
   workspace: { brandName: string; brandMark: string };
+  initialMode?: "signin" | "signup" | "forgot" | "reset";
   onAuthenticated: (user: User) => void;
+  onResetComplete?: () => void;
 }
 
-export default function AuthScreen({ workspace, onAuthenticated }: Props) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+export default function AuthScreen({ workspace, initialMode = "signin", onAuthenticated, onResetComplete }: Props) {
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot" | "reset">(initialMode);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [brandName, setBrandName] = useState(workspace.brandName || "Nexford Technologies");
   const [brandMark, setBrandMark] = useState(workspace.brandMark || "NF");
   const [error, setError] = useState("");
@@ -26,6 +29,21 @@ export default function AuthScreen({ workspace, onAuthenticated }: Props) {
     setInfo("");
     setBusy(true);
     try {
+      if (mode === "reset") {
+        if (password !== confirmPassword) {
+          setError("Passwords do not match.");
+          return;
+        }
+        await api.changePassword(password);
+        setInfo("Password updated! Taking you to your workspace…");
+        onResetComplete?.();
+        return;
+      }
+      if (mode === "forgot") {
+        await api.resetPassword(email);
+        setInfo("Password reset link sent! Check your email inbox (and spam folder).");
+        return;
+      }
       if (mode === "signup") {
         const res = await api.signUp({
           name: name.trim(),
@@ -51,6 +69,26 @@ export default function AuthScreen({ workspace, onAuthenticated }: Props) {
       setBusy(false);
     }
   }
+
+  async function handleResend() {
+    if (!email.trim()) {
+      setError("Enter your email address first to resend the confirmation link.");
+      return;
+    }
+    setError("");
+    setInfo("");
+    setBusy(true);
+    try {
+      await api.resendConfirmation(email);
+      setInfo("Confirmation email sent! Check your inbox.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not resend confirmation email");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const showUnconfirmedHelp = error.toLowerCase().includes("confirm your email");
 
   return (
     <div className="auth-shell">
@@ -94,37 +132,69 @@ export default function AuthScreen({ workspace, onAuthenticated }: Props) {
 
       <div className="auth-pane">
         <div className="auth-card">
-          <div className="tabs" style={{ marginBottom: 18 }}>
-            <button
-              type="button"
-              className={`tab-btn${mode === "signin" ? " active" : ""}`}
-              onClick={() => {
-                setMode("signin");
-                setError("");
-              }}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              className={`tab-btn${mode === "signup" ? " active" : ""}`}
-              onClick={() => {
-                setMode("signup");
-                setError("");
-              }}
-            >
-              Create account
-            </button>
-          </div>
+          {mode !== "reset" && (
+            <div className="tabs" style={{ marginBottom: 18 }}>
+              <button
+                type="button"
+                className={`tab-btn${mode === "signin" || mode === "forgot" ? " active" : ""}`}
+                onClick={() => {
+                  setMode("signin");
+                  setError("");
+                  setInfo("");
+                }}
+              >
+                Sign in
+              </button>
+              <button
+                type="button"
+                className={`tab-btn${mode === "signup" ? " active" : ""}`}
+                onClick={() => {
+                  setMode("signup");
+                  setError("");
+                  setInfo("");
+                }}
+              >
+                Create account
+              </button>
+            </div>
+          )}
 
-          <h2>{mode === "signup" ? "Create account" : "Welcome back"}</h2>
+          <h2>
+            {mode === "signup"
+              ? "Create account"
+              : mode === "forgot"
+                ? "Reset password"
+                : mode === "reset"
+                  ? "Set new password"
+                  : "Welcome back"}
+          </h2>
           <p className="sub">
             {mode === "signup"
               ? "The first account created becomes the workspace Owner. Additional team members await admin approval."
-              : `Sign in to manage ${workspace.brandName} leads, quotes, and clients.`}
+              : mode === "forgot"
+                ? "Enter your email and we will send you a password reset link."
+                : mode === "reset"
+                  ? "Choose a new password for your account."
+                  : `Sign in to manage ${workspace.brandName} leads, quotes, and clients.`}
           </p>
 
-          {error && <div className="auth-error">{error}</div>}
+          {error && (
+            <div className="auth-error">
+              {error}
+              {showUnconfirmedHelp && (
+                <div style={{ marginTop: 8 }}>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    style={{ color: "inherit", textDecoration: "underline", padding: 0, minHeight: "auto" }}
+                    onClick={() => void handleResend()}
+                  >
+                    Resend confirmation email
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {info && (
             <div
               className="auth-hint"
@@ -151,36 +221,101 @@ export default function AuthScreen({ workspace, onAuthenticated }: Props) {
                 </div>
               </>
             )}
-            <div className="field full">
-              <label htmlFor="authEmail">Email *</label>
-              <input
-                id="authEmail"
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                placeholder="you@company.com"
-              />
-            </div>
-            <div className="field full">
-              <label htmlFor="authPass">Password *</label>
-              <input
-                id="authPass"
-                type="password"
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={mode === "signup" ? 6 : 1}
-                placeholder={mode === "signup" ? "At least 6 characters" : "Enter password"}
-              />
-            </div>
-            <div className="field full" style={{ marginTop: 6 }}>
+
+            {mode !== "reset" && (
+              <div className="field full">
+                <label htmlFor="authEmail">Email *</label>
+                <input
+                  id="authEmail"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  placeholder="you@company.com"
+                />
+              </div>
+            )}
+
+            {mode !== "forgot" && (
+              <div className="field full">
+                <label htmlFor="authPass">{mode === "reset" ? "New password *" : "Password *"}</label>
+                <input
+                  id="authPass"
+                  type="password"
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={mode === "signin" ? 1 : 6}
+                  placeholder={mode === "signin" ? "Enter password" : "At least 6 characters"}
+                />
+              </div>
+            )}
+
+            {mode === "reset" && (
+              <div className="field full">
+                <label htmlFor="authPassConfirm">Confirm new password *</label>
+                <input
+                  id="authPassConfirm"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  placeholder="Repeat new password"
+                />
+              </div>
+            )}
+
+            {mode === "signin" && (
+              <div className="field full" style={{ alignItems: "flex-end", marginTop: -4 }}>
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ fontSize: 13, minHeight: 28, padding: "2px 4px" }}
+                  onClick={() => {
+                    setMode("forgot");
+                    setError("");
+                    setInfo("");
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
+            )}
+
+            <div className="field full" style={{ marginTop: 4 }}>
               <button type="submit" className="btn primary" disabled={busy} style={{ width: "100%", minHeight: 46 }}>
-                {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
+                {busy
+                  ? "Please wait…"
+                  : mode === "signup"
+                    ? "Create account"
+                    : mode === "forgot"
+                      ? "Send reset link"
+                      : mode === "reset"
+                        ? "Update password"
+                        : "Sign in"}
               </button>
             </div>
+
+            {mode === "forgot" && (
+              <div className="field full" style={{ textAlign: "center" }}>
+                <button
+                  type="button"
+                  className="link-btn"
+                  style={{ fontSize: 13, justifyContent: "center" }}
+                  onClick={() => {
+                    setMode("signin");
+                    setError("");
+                    setInfo("");
+                  }}
+                >
+                  Back to sign in
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>

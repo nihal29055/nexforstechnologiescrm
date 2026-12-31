@@ -393,8 +393,16 @@ export const api = {
   },
 
   async login(email: string, password: string): Promise<{ user: User }> {
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw new Error(error.message);
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    if (error) {
+      if (error.message.toLowerCase().includes("invalid login credentials")) {
+        throw new Error("Invalid email or password. If you forgot your password, click Forgot password below.");
+      }
+      if (error.message.toLowerCase().includes("email not confirmed")) {
+        throw new Error("Please confirm your email address first using the link sent to your inbox.");
+      }
+      throw new Error(error.message);
+    }
     const profile = await getCurrentProfile();
     if (!profile) throw new Error("Profile not found. Contact your workspace owner.");
     return { user: profile };
@@ -408,9 +416,12 @@ export const api = {
     brandMark?: string;
   }): Promise<{ user: User | null; needsEmailConfirmation: boolean }> {
     const { data, error } = await supabase.auth.signUp({
-      email: payload.email,
+      email: payload.email.trim().toLowerCase(),
       password: payload.password,
-      options: { data: { name: payload.name } },
+      options: {
+        data: { name: payload.name },
+        emailRedirectTo: window.location.origin,
+      },
     });
     if (error) throw new Error(error.message);
     if (!data.session) {
@@ -428,6 +439,22 @@ export const api = {
         .eq("id", 1);
     }
     return { user: profile, needsEmailConfirmation: false };
+  },
+
+  async resetPassword(email: string): Promise<void> {
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: window.location.origin,
+    });
+    if (error) throw new Error(error.message);
+  },
+
+  async resendConfirmation(email: string): Promise<void> {
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: email.trim().toLowerCase(),
+      options: { emailRedirectTo: window.location.origin },
+    });
+    if (error) throw new Error(error.message);
   },
 
   async logout(): Promise<void> {
