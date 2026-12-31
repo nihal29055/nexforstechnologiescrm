@@ -1,0 +1,31 @@
+{
+  "name": "nexford-technologies-crm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Nexford Technologies full-stack Sales CRM (fresh setup, Supabase-ready) with React, TypeScript, Express, and SQLite",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "node server/index.js",
+    "test:api": "node server/test-api.js"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.121.0",
+    "express": "^5.1.0",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}
