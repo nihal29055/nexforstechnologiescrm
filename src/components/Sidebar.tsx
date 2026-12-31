@@ -13,13 +13,13 @@ import {
   Pencil,
   Download,
 } from "lucide-react";
-import type { Settings, ThemeMode, User, ViewName } from "../types";
+import type { Settings, SettingsTab, ThemeMode, User, ViewName } from "../types";
 import { initials, inrShort } from "../utils";
 import BrandMark from "./BrandMark";
 
 interface Props {
   activeView: ViewName;
-  onNavigate: (view: ViewName) => void;
+  onNavigate: (view: ViewName, opts?: { tab?: SettingsTab }) => void;
   settings: Settings;
   user: User;
   leadCount: number;
@@ -79,13 +79,18 @@ export default function Sidebar({
   return (
     <>
       <aside className="sidebar">
-        <div className="brand">
+        <button
+          type="button"
+          className="brand brand-btn"
+          onClick={() => onNavigate("dashboard")}
+          aria-label={`${settings.brandName} — Go to dashboard`}
+        >
           <BrandMark mark={settings.brandMark} size={38} />
           <div className="brand-wordmark">
             <b>{settings.brandName === "Nexford Technologies" ? "Nexford" : settings.brandName}</b>
             <span>{settings.brandName === "Nexford Technologies" ? "TECHNOLOGIES" : "SALES CRM"}</span>
           </div>
-        </div>
+        </button>
 
         <nav className="nav" aria-label="CRM sections">
           <div className="nav-label">Menu</div>
@@ -114,7 +119,7 @@ export default function Sidebar({
             <button
               type="button"
               className="edit-target"
-              onClick={() => onNavigate("settings")}
+              onClick={() => onNavigate("settings", { tab: "workspace" })}
               title="Edit target & settings"
               aria-label="Edit target"
             >
@@ -154,13 +159,25 @@ export default function Sidebar({
               <Download size={15} />
             </button>
           )}
-          <button type="button" className="side-tool-btn" onClick={() => onNavigate("reports")} aria-label="Reports">
+          <button
+            type="button"
+            className={`side-tool-btn${activeView === "reports" ? " active" : ""}`}
+            onClick={() => onNavigate("reports")}
+            aria-label="Reports"
+            aria-current={activeView === "reports" ? "page" : undefined}
+          >
             <BarChart3 size={15} />
           </button>
           <button type="button" className="side-tool-btn" onClick={onCycleTheme} aria-label="Switch theme">
             <ThemeIcon size={15} />
           </button>
-          <button type="button" className="side-tool-btn" onClick={() => onNavigate("settings")} aria-label="Settings">
+          <button
+            type="button"
+            className={`side-tool-btn${activeView === "settings" ? " active" : ""}`}
+            onClick={() => onNavigate("settings")}
+            aria-label="Settings"
+            aria-current={activeView === "settings" ? "page" : undefined}
+          >
             <SettingsIcon size={15} />
           </button>
         </div>

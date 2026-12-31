@@ -97,8 +97,7 @@ export default function LeadDetail({
         <div className="spacer" />
         <div className="detail-top-actions">
           <select
-            className="filter-select"
-            style={{ minHeight: 32, padding: "2px 8px", fontSize: 12 }}
+            className="filter-select compact"
             value={lead.assignedTo ?? ""}
             onChange={(e) => onAssigneeChange(lead, e.target.value || null)}
             aria-label="Assigned owner"
@@ -222,7 +221,7 @@ export default function LeadDetail({
               const qs = QUOTE_STYLE[q.status];
               return (
                 <div key={q.id} className="mini-quote-row">
-                  <div>
+                  <div className="mini-quote-info">
                     <b>{q.qNo}</b> &middot; <span className="sub">{q.title}</span>
                   </div>
                   <span className="pill" style={{ background: qs.bg, color: qs.fg, fontSize: 11, padding: "2px 8px" }}>
@@ -328,7 +327,7 @@ export default function LeadDetail({
       </div>
 
       <div className="detail-secondary">
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <div className="detail-sec-left">
           {lead.stage === "Won" && (
             <button type="button" className="btn sm" onClick={() => onManageProject(lead)}>
               Manage project &amp; payments

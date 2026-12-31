@@ -7,6 +7,25 @@ export type NoteType = "note" | "call" | "whatsapp" | "meeting" | "stage" | "quo
 export type PaymentMethod = "UPI" | "Bank Transfer" | "Cash" | "Card" | "Cheque" | "Other";
 export type ThemeMode = "system" | "light" | "dark";
 export type ViewName = "dashboard" | "leads" | "followups" | "quotations" | "clients" | "reports" | "settings";
+export type SettingsTab = "workspace" | "team" | "notifications" | "security" | "data";
+export type NotificationCategory = "lead" | "followup" | "quote" | "client" | "payment" | "team" | "settings";
+
+export interface AppNotification {
+  id: number;
+  recipientId: string;
+  actorId: string | null;
+  actorName: string;
+  eventType: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  entityType: string;
+  entityId: number | null;
+  targetView: ViewName;
+  targetTab: string;
+  isRead: boolean;
+  createdAt: string;
+}
 
 export interface User {
   id: string;

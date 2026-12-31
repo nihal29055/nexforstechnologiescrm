@@ -1,7 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, Check, Plus, Search } from "lucide-react";
-import type { Lead, Quotation, User, ViewName } from "../types";
-import { followState, formatShortDate, inrShort, isQuoteExpiringSoon } from "../utils";
+import {
+  Bell,
+  BellRing,
+  Briefcase,
+  Check,
+  CheckCheck,
+  FileText,
+  IndianRupee,
+  Phone,
+  Plus,
+  Search,
+  Settings as SettingsIcon,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
+import type { AppNotification, Lead, NotificationCategory, Quotation, User, ViewName } from "../types";
+import { followState, formatRelativeTime, formatShortDate, inrShort, isQuoteExpiringSoon } from "../utils";
 
 interface Props {
   activeView: ViewName;
@@ -11,6 +27,14 @@ interface Props {
   searchInputRef: React.RefObject<HTMLInputElement | null>;
   leads: Lead[];
   quotations: Quotation[];
+  notifications: AppNotification[];
+  unreadCount: number;
+  browserPermission: NotificationPermission | "unsupported";
+  onEnableBrowserAlerts: () => Promise<NotificationPermission | "unsupported">;
+  onNotificationClick: (n: AppNotification) => void;
+  onMarkAllRead: () => void;
+  onClearRead: () => void;
+  onDeleteNotification: (id: number) => void;
   onAddLead: () => void;
   onOpenLead: (leadId: number) => void;
   onCompleteFollowup: (leadId: number) => void;
@@ -24,8 +48,27 @@ const VIEW_TITLES: Record<Exclude<ViewName, "dashboard">, [string, string]> = {
   quotations: ["Quotations", "Create, print, share, and track client proposals."],
   clients: ["Clients", "Won deals, project delivery progress, and payment ledger."],
   reports: ["Reports", "Conversion funnel, monthly revenue trends, and team performance."],
-  settings: ["Settings", "Workspace configuration, team accounts, security, and backups."],
+  settings: ["Settings", "Workspace configuration, team accounts, notifications, and backups."],
 };
+
+function CategoryIcon({ cat }: { cat: NotificationCategory }) {
+  switch (cat) {
+    case "followup":
+      return <Phone size={14} />;
+    case "quote":
+      return <FileText size={14} />;
+    case "client":
+      return <Briefcase size={14} />;
+    case "payment":
+      return <IndianRupee size={14} />;
+    case "team":
+      return <UserPlus size={14} />;
+    case "settings":
+      return <SettingsIcon size={14} />;
+    default:
+      return <Users size={14} />;
+  }
+}
 
 export default function Topbar({
   activeView,
@@ -35,6 +78,14 @@ export default function Topbar({
   searchInputRef,
   leads,
   quotations,
+  notifications,
+  unreadCount,
+  browserPermission,
+  onEnableBrowserAlerts,
+  onNotificationClick,
+  onMarkAllRead,
+  onClearRead,
+  onDeleteNotification,
   onAddLead,
   onOpenLead,
   onCompleteFollowup,
@@ -42,6 +93,7 @@ export default function Topbar({
   onNavigate,
 }: Props) {
   const [popoverOpen, setPopoverOpen] = useState(false);
+  const [popTab, setPopTab] = useState<"activity" | "reminders">("activity");
   const popWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -82,13 +134,21 @@ export default function Topbar({
     });
 
   const expiringQuotes = quotations.filter(isQuoteExpiringSoon);
-  const totalAlerts = pendingFollowups.length + expiringQuotes.length;
+  const reminderCount = pendingFollowups.length + expiringQuotes.length;
+  const totalBadge = unreadCount + reminderCount;
+  const hasReadItems = notifications.some((n) => n.isRead);
+  const searchIgnoredView = (activeView === "reports" || activeView === "settings") && searchQuery.trim().length > 0;
 
   return (
     <header className="topbar">
       <div className="titles">
         <h1>{title}</h1>
         <p className="sub">{sub}</p>
+        {searchIgnoredView && (
+          <button type="button" className="search-jump-pill" onClick={() => onNavigate("leads")}>
+            Search &ldquo;{searchQuery.trim()}&rdquo; in Leads &rarr;
+          </button>
+        )}
       </div>
 
       <div className="actions">
@@ -120,33 +180,130 @@ export default function Topbar({
         <div className="popover-wrap" ref={popWrapRef}>
           <button
             type="button"
-            className="icon-btn"
-            aria-label="Notifications"
+            className={`icon-btn${unreadCount > 0 ? " has-unread" : ""}`}
+            aria-label={`Notifications (${totalBadge})`}
             aria-expanded={popoverOpen}
-            onClick={() => setPopoverOpen((v) => !v)}
+            onClick={() => {
+              const next = !popoverOpen;
+              setPopoverOpen(next);
+              if (next) {
+                setPopTab(unreadCount > 0 || reminderCount === 0 ? "activity" : "reminders");
+              }
+            }}
           >
             <Bell size={18} />
-            {totalAlerts > 0 && <span className="badge-num">{totalAlerts > 99 ? "99+" : totalAlerts}</span>}
+            {totalBadge > 0 && <span className="badge-num">{totalBadge > 99 ? "99+" : totalBadge}</span>}
           </button>
 
           {popoverOpen && (
-            <div className="popover" role="region" aria-label="Reminders">
+            <div className="popover" role="region" aria-label="Notifications">
               <div className="popover-head">
-                <b>Reminders</b>
+                <b>Notifications</b>
+                <div className="popover-head-acts">
+                  {popTab === "activity" && unreadCount > 0 && (
+                    <button type="button" className="pop-action-btn" onClick={onMarkAllRead} title="Mark all read">
+                      <CheckCheck size={14} /> Read all
+                    </button>
+                  )}
+                  {popTab === "activity" && hasReadItems && unreadCount === 0 && (
+                    <button type="button" className="pop-action-btn" onClick={onClearRead} title="Clear read items">
+                      <Trash2 size={13} /> Clear
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="pop-close-btn"
+                    aria-label="Close notifications"
+                    onClick={() => setPopoverOpen(false)}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="popover-tabs">
                 <button
                   type="button"
-                  className="link-btn"
-                  style={{ fontSize: 12.5, minHeight: 28, padding: "2px 6px" }}
-                  onClick={() => {
-                    setPopoverOpen(false);
-                    onNavigate("followups");
-                  }}
+                  className={popTab === "activity" ? "active" : ""}
+                  onClick={() => setPopTab("activity")}
                 >
-                  All follow-ups
+                  Team Activity
+                  {unreadCount > 0 && <span className="pt-badge">{unreadCount}</span>}
+                </button>
+                <button
+                  type="button"
+                  className={popTab === "reminders" ? "active" : ""}
+                  onClick={() => setPopTab("reminders")}
+                >
+                  Reminders
+                  {reminderCount > 0 && <span className="pt-badge warn">{reminderCount}</span>}
                 </button>
               </div>
+
+              {popTab === "activity" && browserPermission === "default" && (
+                <div className="pop-alert-cta">
+                  <span>
+                    <BellRing size={14} /> Turn on device alerts for instant updates
+                  </span>
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    onClick={() => void onEnableBrowserAlerts()}
+                  >
+                    Enable
+                  </button>
+                </div>
+              )}
+
               <div className="popover-list">
-                {totalAlerts === 0 ? (
+                {popTab === "activity" ? (
+                  notifications.length === 0 ? (
+                    <div className="notif-empty">
+                      No team activity yet. New leads, stage updates, quotes, payments, and team changes will show up here live.
+                    </div>
+                  ) : (
+                    notifications.map((n) => {
+                      const isSelf = n.actorId === user.id;
+                      return (
+                        <div
+                          key={`act-${n.id}`}
+                          className={`notif-item${!n.isRead ? " is-unread" : ""}`}
+                          onClick={() => {
+                            setPopoverOpen(false);
+                            onNotificationClick(n);
+                          }}
+                        >
+                          <span className={`notif-icon cat-${n.category}`}>
+                            <CategoryIcon cat={n.category} />
+                          </span>
+                          <div className="notif-body">
+                            <div className="notif-title-row">
+                              <b>{n.title}</b>
+                              {!n.isRead && <span className="notif-unread-dot" aria-label="Unread" />}
+                            </div>
+                            <span>{n.body}</span>
+                            <div className="notif-meta">
+                              <small>{formatRelativeTime(n.createdAt)}</small>
+                              {isSelf && <span className="notif-you">You</span>}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="notif-del-btn"
+                            title="Dismiss"
+                            aria-label="Dismiss notification"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteNotification(n.id);
+                            }}
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )
+                ) : reminderCount === 0 ? (
                   <div className="notif-empty">All caught up! No overdue follow-ups or expiring quotes.</div>
                 ) : (
                   <>
@@ -209,6 +366,18 @@ export default function Topbar({
                         </div>
                       );
                     })}
+                    <div className="pop-foot-link">
+                      <button
+                        type="button"
+                        className="link-btn"
+                        onClick={() => {
+                          setPopoverOpen(false);
+                          onNavigate("followups");
+                        }}
+                      >
+                        Open all follow-ups &rarr;
+                      </button>
+                    </div>
                   </>
                 )}
               </div>

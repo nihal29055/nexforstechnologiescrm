@@ -113,6 +113,22 @@ export function formatNoteTs(ts: string): string {
   return timePart ? `${dayLabel}, ${formatTime12(timePart)}` : dayLabel;
 }
 
+export function formatRelativeTime(iso: string): string {
+  if (!iso) return "";
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return formatShortDate(iso);
+  const diffSec = Math.max(0, Math.floor((Date.now() - dt.getTime()) / 1000));
+  if (diffSec < 45) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay === 1) return "Yesterday";
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return dt.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
 export function inCurrentMonth(iso: string): boolean {
   if (!iso) return false;
   const now = new Date();

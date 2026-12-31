@@ -1,8 +1,8 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Download, Trash2, Upload } from "lucide-react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Bell, BellRing, Download, LogOut, Trash2, Upload } from "lucide-react";
 import { api } from "../api";
 import { downloadJsonBackup, downloadLeadsCsv } from "../exports";
-import type { BootstrapPayload, ConfirmOptions, Settings, ThemeMode, User } from "../types";
+import type { BootstrapPayload, ConfirmOptions, Settings, SettingsTab, ThemeMode, User } from "../types";
 import { initials } from "../utils";
 
 interface Props {
@@ -19,9 +19,17 @@ interface Props {
   isInstalled: boolean;
   isIosInstallable: boolean;
   onInstall: () => void;
+  onLogout: () => void;
+  activeTab?: SettingsTab;
+  onTabChange?: (tab: SettingsTab) => void;
+  browserPermission: NotificationPermission | "unsupported";
+  browserAlertsEnabled: boolean;
+  onEnableBrowserAlerts: () => Promise<NotificationPermission | "unsupported">;
+  onToggleBrowserAlerts: (enabled: boolean) => void;
+  onSendTestNotification: () => void;
+  notificationCount: number;
+  unreadNotificationCount: number;
 }
-
-type Tab = "workspace" | "team" | "security" | "data";
 
 export default function SettingsView({
   data,
@@ -37,10 +45,31 @@ export default function SettingsView({
   isInstalled,
   isIosInstallable,
   onInstall,
+  onLogout,
+  activeTab,
+  onTabChange,
+  browserPermission,
+  browserAlertsEnabled,
+  onEnableBrowserAlerts,
+  onToggleBrowserAlerts,
+  onSendTestNotification,
+  notificationCount,
+  unreadNotificationCount,
 }: Props) {
   const { settings, users, leads, quotations } = data;
   const isAdmin = currentUser.role === "owner" || currentUser.role === "admin";
-  const [tab, setTab] = useState<Tab>("workspace");
+  const [tab, setTab] = useState<SettingsTab>(activeTab || "workspace");
+
+  useEffect(() => {
+    if (activeTab && activeTab !== tab) {
+      setTab(activeTab);
+    }
+  }, [activeTab, tab]);
+
+  function selectTab(next: SettingsTab) {
+    setTab(next);
+    onTabChange?.(next);
+  }
 
   // Workspace form
   const [brandName, setBrandName] = useState(settings.brandName);
@@ -175,16 +204,19 @@ export default function SettingsView({
   return (
     <div className="panel view-enter">
       <div className="tabs">
-        <button type="button" className={`tab-btn${tab === "workspace" ? " active" : ""}`} onClick={() => setTab("workspace")}>
+        <button type="button" className={`tab-btn${tab === "workspace" ? " active" : ""}`} onClick={() => selectTab("workspace")}>
           Workspace
         </button>
-        <button type="button" className={`tab-btn${tab === "team" ? " active" : ""}`} onClick={() => setTab("team")}>
+        <button type="button" className={`tab-btn${tab === "team" ? " active" : ""}`} onClick={() => selectTab("team")}>
           Team ({users.length}){pendingCount > 0 ? ` · ${pendingCount} pending` : ""}
         </button>
-        <button type="button" className={`tab-btn${tab === "security" ? " active" : ""}`} onClick={() => setTab("security")}>
+        <button type="button" className={`tab-btn${tab === "notifications" ? " active" : ""}`} onClick={() => selectTab("notifications")}>
+          Notifications{unreadNotificationCount > 0 ? ` (${unreadNotificationCount})` : ""}
+        </button>
+        <button type="button" className={`tab-btn${tab === "security" ? " active" : ""}`} onClick={() => selectTab("security")}>
           Security
         </button>
-        <button type="button" className={`tab-btn${tab === "data" ? " active" : ""}`} onClick={() => setTab("data")}>
+        <button type="button" className={`tab-btn${tab === "data" ? " active" : ""}`} onClick={() => selectTab("data")}>
           Backup &amp; Data
         </button>
       </div>
@@ -241,7 +273,7 @@ export default function SettingsView({
           )}
 
           <div className="pwa-install-box">
-            <div>
+            <div className="pwa-install-copy">
               <b>{isInstalled ? "App installed" : "Install Nexford CRM"}</b>
               <span>
                 {isInstalled
@@ -274,9 +306,9 @@ export default function SettingsView({
                 <span className="avatar" style={{ background: u.avatarColor }}>
                   {initials(u.name)}
                 </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <b style={{ display: "block" }}>{u.name}</b>
-                  <span style={{ fontSize: 12.5, color: "var(--muted)", display: "block" }}>{u.email}</span>
+                <div className="team-info">
+                  <b>{u.name}</b>
+                  <span className="team-email">{u.email}</span>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                     <span
                       className="tag"
@@ -293,10 +325,9 @@ export default function SettingsView({
                   </div>
                 </div>
                 {isAdmin && u.role !== "owner" && u.id !== currentUser.id && (
-                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <div className="team-actions">
                     <select
-                      className="filter-select"
-                      style={{ minHeight: 32, padding: "2px 8px", fontSize: 12 }}
+                      className="filter-select compact"
                       value={u.role}
                       onChange={(e) => void changeUserRole(u, e.target.value as "member" | "admin")}
                     >
@@ -313,6 +344,94 @@ export default function SettingsView({
                 )}
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {tab === "notifications" && (
+        <div style={{ maxWidth: 640 }}>
+          <h3 style={{ fontSize: 16, marginBottom: 6 }}>Live Team Notifications</h3>
+          <p style={{ color: "var(--muted)", fontSize: 13.5, marginBottom: 18 }}>
+            Every active team member automatically receives instant in-app alerts whenever someone adds, updates, assigns, or deletes leads, logs calls/notes, manages quotations, updates projects, records payments, changes team roles, or edits settings.
+          </p>
+
+          <div className="pwa-install-box" style={{ marginTop: 0, marginBottom: 14 }}>
+            <div className="pwa-install-copy">
+              <b>
+                Device pop-up alerts &mdash;{" "}
+                <span
+                  style={{
+                    color:
+                      browserPermission === "granted" && browserAlertsEnabled
+                        ? "var(--green)"
+                        : browserPermission === "denied"
+                          ? "var(--rose)"
+                          : "var(--amber)",
+                    display: "inline",
+                  }}
+                >
+                  {browserPermission === "unsupported"
+                    ? "Not supported"
+                    : browserPermission === "denied"
+                      ? "Blocked in browser"
+                      : browserPermission === "granted"
+                        ? browserAlertsEnabled
+                          ? "Enabled"
+                          : "Paused"
+                        : "Off"}
+                </span>
+              </b>
+              <span>
+                {browserPermission === "unsupported"
+                  ? "This browser does not support device notifications. In-app notifications still work live."
+                  : browserPermission === "denied"
+                    ? "Enable notification permission in your browser site settings to receive alerts when the tab is in the background."
+                    : browserPermission === "granted"
+                      ? "Show native alerts on this device when another teammate makes a change."
+                      : "Tap Enable to receive real-time pop-up alerts on mobile or desktop."}
+              </span>
+            </div>
+            {browserPermission === "default" && (
+              <button
+                type="button"
+                className="btn sm primary"
+                onClick={() => {
+                  void onEnableBrowserAlerts().then((res) => {
+                    if (res === "granted") onToast("Device notifications enabled");
+                    else if (res === "denied") onToast("Permission blocked in browser settings", true);
+                  });
+                }}
+              >
+                <BellRing size={14} /> Enable alerts
+              </button>
+            )}
+            {browserPermission === "granted" && (
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => onToggleBrowserAlerts(!browserAlertsEnabled)}
+                >
+                  {browserAlertsEnabled ? "Pause alerts" : "Resume alerts"}
+                </button>
+                <button type="button" className="btn sm primary" onClick={onSendTestNotification}>
+                  <Bell size={14} /> Send test
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="info-grid" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", marginTop: 12 }}>
+            <div className="info">
+              <span>In-app feed</span>
+              <b>{notificationCount} recent</b>
+              <small>{unreadNotificationCount} unread right now</small>
+            </div>
+            <div className="info">
+              <span>Tracked actions</span>
+              <b>All workspace updates</b>
+              <small>Leads, follow-ups, quotes, projects, payments, team &amp; settings</small>
+            </div>
           </div>
         </div>
       )}
@@ -336,6 +455,17 @@ export default function SettingsView({
           <button type="submit" className="btn primary" style={{ marginTop: 16 }} disabled={changingPass}>
             {changingPass ? "Updating…" : "Update password"}
           </button>
+
+          <div className="divider-label" style={{ marginTop: 28 }}>Session</div>
+          <div className="pwa-install-box" style={{ marginTop: 0 }}>
+            <div className="pwa-install-copy">
+              <b>{currentUser.name}</b>
+              <span className="team-email">{currentUser.email}</span>
+            </div>
+            <button type="button" className="btn sm danger" onClick={onLogout}>
+              <LogOut size={14} /> Sign out
+            </button>
+          </div>
         </form>
       )}
 

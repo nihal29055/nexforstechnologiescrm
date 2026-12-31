@@ -382,3 +382,71 @@ create policy "Active members select payments" on public.payments for select to 
 create policy "Active members insert payments" on public.payments for insert to authenticated with check ((select private.is_active_member()));
 create policy "Active members update payments" on public.payments for update to authenticated using ((select private.is_active_member())) with check ((select private.is_active_member()));
 create policy "Active members delete payments" on public.payments for delete to authenticated using ((select private.is_active_member()));
+
+-- 9. Team Notifications & Realtime Activity Feed
+create table if not exists public.notifications (
+  id bigint generated always as identity primary key,
+  recipient_id uuid not null references public.profiles(id) on delete cascade,
+  actor_id uuid references public.profiles(id) on delete set null,
+  actor_name text not null default 'Team',
+  event_type text not null,
+  category text not null default 'lead' check (category in ('lead', 'followup', 'quote', 'client', 'payment', 'team', 'settings')),
+  title text not null,
+  body text not null default '',
+  entity_type text not null default '',
+  entity_id bigint,
+  target_view text not null default 'dashboard',
+  target_tab text not null default '',
+  is_read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_notifications_recipient_created
+  on public.notifications(recipient_id, created_at desc);
+create index if not exists idx_notifications_recipient_unread
+  on public.notifications(recipient_id) where is_read = false;
+create index if not exists idx_notifications_actor_id
+  on public.notifications(actor_id);
+
+revoke all on public.notifications from anon;
+revoke insert on public.notifications from authenticated;
+grant select, update, delete on public.notifications to authenticated;
+grant usage, select on sequence public.notifications_id_seq to authenticated;
+
+alter table public.notifications enable row level security;
+
+drop policy if exists "Members read own notifications" on public.notifications;
+create policy "Members read own notifications"
+  on public.notifications for select
+  to authenticated
+  using ((select auth.uid()) = recipient_id and (select private.is_active_member()));
+
+drop policy if exists "Members update own notifications" on public.notifications;
+create policy "Members update own notifications"
+  on public.notifications for update
+  to authenticated
+  using ((select auth.uid()) = recipient_id and (select private.is_active_member()))
+  with check ((select auth.uid()) = recipient_id and (select private.is_active_member()));
+
+drop policy if exists "Members delete own notifications" on public.notifications;
+create policy "Members delete own notifications"
+  on public.notifications for delete
+  to authenticated
+  using ((select auth.uid()) = recipient_id and (select private.is_active_member()));
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime'
+      and schemaname = 'public'
+      and tablename = 'notifications'
+  ) then
+    alter publication supabase_realtime add table public.notifications;
+  end if;
+end;
+$$;
+
+-- Trigger functions (non-exposed private schema, revoked from public/anon/authenticated)
+-- See migration `team_notifications_and_realtime` for full trigger bodies covering
+-- leads, lead_notes, quotations, projects, payments, profiles, and settings.

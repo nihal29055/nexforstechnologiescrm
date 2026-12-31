@@ -1,11 +1,13 @@
 import { supabase } from "./supabase";
 import type {
+  AppNotification,
   AuthMeResponse,
   BootstrapPayload,
   Category,
   Lead,
   LeadNote,
   NoteType,
+  NotificationCategory,
   Payment,
   PaymentMethod,
   Project,
@@ -16,6 +18,7 @@ import type {
   Settings,
   Stage,
   User,
+  ViewName,
 } from "./types";
 import { addDaysStr, calcQuoteTotals, inr, todayStr } from "./utils";
 
@@ -126,6 +129,45 @@ interface QuoteItemRow {
   qty: number;
   rate: number;
   amount: number;
+}
+
+export interface NotificationRow {
+  id: number;
+  recipient_id: string;
+  actor_id: string | null;
+  actor_name: string;
+  event_type: string;
+  category: NotificationCategory;
+  title: string;
+  body: string;
+  entity_type: string;
+  entity_id: number | null;
+  target_view: string;
+  target_tab: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+const VALID_VIEWS: ViewName[] = ["dashboard", "leads", "followups", "quotations", "clients", "reports", "settings"];
+
+export function mapNotification(r: NotificationRow): AppNotification {
+  const view = VALID_VIEWS.includes(r.target_view as ViewName) ? (r.target_view as ViewName) : "dashboard";
+  return {
+    id: r.id,
+    recipientId: r.recipient_id,
+    actorId: r.actor_id,
+    actorName: r.actor_name || "Team",
+    eventType: r.event_type,
+    category: r.category,
+    title: r.title,
+    body: r.body || "",
+    entityType: r.entity_type || "",
+    entityId: r.entity_id ?? null,
+    targetView: view,
+    targetTab: r.target_tab || "",
+    isRead: Boolean(r.is_read),
+    createdAt: r.created_at,
+  };
 }
 
 function mapUser(r: ProfileRow): User {
@@ -1046,5 +1088,44 @@ export const api = {
       await api.updateSettings(payload.settings);
     }
     return api.bootstrap();
+  },
+
+  async listNotifications(recipientId: string, limit = 50): Promise<AppNotification[]> {
+    const { data, error } = await supabase
+      .from("notifications")
+      .select("*")
+      .eq("recipient_id", recipientId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) throw new Error(error.message);
+    return ((data as NotificationRow[]) || []).map(mapNotification);
+  },
+
+  async markNotificationRead(id: number): Promise<void> {
+    const { error } = await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+
+  async markAllNotificationsRead(recipientId: string): Promise<void> {
+    const { error } = await supabase
+      .from("notifications")
+      .update({ is_read: true })
+      .eq("recipient_id", recipientId)
+      .eq("is_read", false);
+    if (error) throw new Error(error.message);
+  },
+
+  async clearReadNotifications(recipientId: string): Promise<void> {
+    const { error } = await supabase
+      .from("notifications")
+      .delete()
+      .eq("recipient_id", recipientId)
+      .eq("is_read", true);
+    if (error) throw new Error(error.message);
+  },
+
+  async deleteNotification(id: number): Promise<void> {
+    const { error } = await supabase.from("notifications").delete().eq("id", id);
+    if (error) throw new Error(error.message);
   },
 };

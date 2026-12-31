@@ -132,6 +132,13 @@ export default function AuthScreen({ workspace, initialMode = "signin", onAuthen
 
       <div className="auth-pane">
         <div className="auth-card">
+          <div className="mobile-auth-brand">
+            <BrandMark mark={workspace.brandMark} size={38} />
+            <div className="brand-wordmark">
+              <b>{workspace.brandName === "Nexford Technologies" ? "Nexford" : workspace.brandName}</b>
+              <span>{workspace.brandName === "Nexford Technologies" ? "TECHNOLOGIES" : "SALES CRM"}</span>
+            </div>
+          </div>
           {mode !== "reset" && (
             <div className="tabs" style={{ marginBottom: 18 }}>
               <button

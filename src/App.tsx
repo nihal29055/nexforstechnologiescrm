@@ -19,10 +19,13 @@ import PwaBanners from "./components/PwaBanners";
 import ReportsView from "./components/ReportsView";
 import SettingsView from "./components/SettingsView";
 import Sidebar from "./components/Sidebar";
+import SplashScreen from "./components/SplashScreen";
 import Topbar from "./components/Topbar";
+import { useNotifications } from "./hooks/useNotifications";
 import { usePwa } from "./hooks/usePwa";
 import { supabase } from "./supabase";
 import type {
+  AppNotification,
   AuthMeResponse,
   BootstrapPayload,
   Category,
@@ -35,6 +38,7 @@ import type {
   QuoteStatus,
   Quotation,
   Settings,
+  SettingsTab,
   Stage,
   ThemeMode,
   User,
@@ -48,6 +52,26 @@ import {
   sanitizePhoneForTel,
   sanitizePhoneForWA,
 } from "./utils";
+
+const VALID_VIEWS: ViewName[] = ["dashboard", "leads", "followups", "quotations", "clients", "reports", "settings"];
+const VALID_SETTINGS_TABS: SettingsTab[] = ["workspace", "team", "notifications", "security", "data"];
+
+function parseViewFromSearch(search: string): ViewName {
+  const param = new URLSearchParams(search).get("view");
+  return param && VALID_VIEWS.includes(param as ViewName) ? (param as ViewName) : "dashboard";
+}
+
+function parseSettingsTabFromSearch(search: string): SettingsTab {
+  const param = new URLSearchParams(search).get("tab");
+  return param && VALID_SETTINGS_TABS.includes(param as SettingsTab) ? (param as SettingsTab) : "workspace";
+}
+
+function syncMetaThemeColor(mode: ThemeMode) {
+  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  const color = mode === "dark" ? "#070b0a" : mode === "light" ? "#047857" : prefersDark ? "#070b0a" : "#047857";
+  const metas = document.querySelectorAll('meta[name="theme-color"]');
+  metas.forEach((m) => m.setAttribute("content", color));
+}
 
 function readStoredTheme(): ThemeMode {
   try {
@@ -65,6 +89,7 @@ function applyTheme(mode: ThemeMode) {
   } else {
     document.documentElement.removeAttribute("data-theme");
   }
+  syncMetaThemeColor(mode);
   try {
     localStorage.setItem("tb_crm_theme", mode);
   } catch {
@@ -74,6 +99,9 @@ function applyTheme(mode: ThemeMode) {
 
 export default function App() {
   const [authState, setAuthState] = useState<"loading" | "guest" | "pending" | "recovery" | "authenticated">("loading");
+  const [showSplash, setShowSplash] = useState(true);
+  const [splashFading, setSplashFading] = useState(false);
+  const splashStartRef = useRef<number>(Date.now());
   const [authInfo, setAuthInfo] = useState<AuthMeResponse | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
@@ -82,11 +110,15 @@ export default function App() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
 
-  const [activeView, setActiveView] = useState<ViewName>(() => {
-    const param = new URLSearchParams(window.location.search).get("view");
-    const valid: ViewName[] = ["dashboard", "leads", "followups", "quotations", "clients", "reports", "settings"];
-    return param && valid.includes(param as ViewName) ? (param as ViewName) : "dashboard";
-  });
+  const [activeView, setActiveView] = useState<ViewName>(() => parseViewFromSearch(window.location.search));
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(() => parseSettingsTabFromSearch(window.location.search));
+  const pendingDeepLinkRef = useRef<{ lead?: number; quote?: number; project?: number } | null>((() => {
+    const sp = new URLSearchParams(window.location.search);
+    const lead = Number(sp.get("lead")) || undefined;
+    const quote = Number(sp.get("quote")) || undefined;
+    const project = Number(sp.get("project")) || undefined;
+    return lead || quote || project ? { lead, quote, project } : null;
+  })());
   const pwa = usePwa();
   const [leadStageFilter, setLeadStageFilter] = useState("All");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -113,14 +145,14 @@ export default function App() {
   const [projectLeadId, setProjectLeadId] = useState<number | null>(null);
   const [confirmOpts, setConfirmOpts] = useState<ConfirmOptions | null>(null);
 
-  const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ msg: string; isError?: boolean; actionLabel?: string; onAction?: () => void } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const showToast = useCallback((msg: string, isError = false) => {
-    setToast({ msg, isError });
+  const showToast = useCallback((msg: string, isError = false, action?: { label: string; onClick: () => void }) => {
+    setToast({ msg, isError, actionLabel: action?.label, onAction: action?.onClick });
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), action ? 5200 : 3200);
   }, []);
 
   const applyBootstrap = useCallback((data: BootstrapPayload) => {
@@ -165,6 +197,192 @@ export default function App() {
   useEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  // Smooth branded splash fade-out once initial auth resolves
+  useEffect(() => {
+    if (authState === "loading" || !showSplash) return;
+    const elapsed = Date.now() - splashStartRef.current;
+    const waitMs = Math.max(0, 750 - elapsed);
+    const t1 = window.setTimeout(() => setSplashFading(true), waitMs);
+    const t2 = window.setTimeout(() => setShowSplash(false), waitMs + 360);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [authState, showSplash]);
+
+  // Apply URL deep links (?lead=, ?quote=, ?project=) once authenticated workspace loads
+  useEffect(() => {
+    if (authState !== "authenticated" || !pendingDeepLinkRef.current) return;
+    const dl = pendingDeepLinkRef.current;
+    pendingDeepLinkRef.current = null;
+    if (dl.quote && quotations.some((q) => q.id === dl.quote)) {
+      setPreviewQuoteId(dl.quote);
+    } else if (dl.project && leads.some((l) => l.id === dl.project)) {
+      setProjectLeadId(dl.project);
+    } else if (dl.lead && leads.some((l) => l.id === dl.lead)) {
+      setSelectedId(dl.lead);
+      if (activeView === "dashboard") {
+        window.setTimeout(() => document.getElementById("detailPanel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+      } else {
+        setDrawerOpen(true);
+      }
+    }
+  }, [authState, leads, quotations, activeView]);
+
+  const navigateWithUrl = useCallback(
+    (view: ViewName, presetStage?: string, opts?: { tab?: SettingsTab; replace?: boolean; skipScroll?: boolean }) => {
+      setDrawerOpen(false);
+      if (presetStage) setLeadStageFilter(presetStage);
+      if (opts?.tab) setSettingsTab(opts.tab);
+      setActiveView(view);
+
+      const params = new URLSearchParams();
+      if (view !== "dashboard") params.set("view", view);
+      if (view === "settings" && (opts?.tab || settingsTab) !== "workspace") {
+        params.set("tab", opts?.tab || settingsTab);
+      }
+      const nextUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
+      if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+        if (opts?.replace) window.history.replaceState({ view, tab: opts?.tab }, "", nextUrl);
+        else window.history.pushState({ view, tab: opts?.tab }, "", nextUrl);
+      }
+
+      if (!opts?.skipScroll) {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    },
+    [settingsTab]
+  );
+
+  // Sync browser back/forward buttons + service worker notification clicks
+  useEffect(() => {
+    const onPopState = () => {
+      setDrawerOpen(false);
+      setConfirmOpts(null);
+      setPreviewQuoteId(null);
+      setProjectLeadId(null);
+      setQuoteModal({ open: false, quote: null, preselectLeadId: null });
+      setFollowupModal({ open: false, mode: "schedule", lead: null });
+      setLeadModal({ open: false, lead: null });
+      setActiveView(parseViewFromSearch(window.location.search));
+      setSettingsTab(parseSettingsTabFromSearch(window.location.search));
+    };
+
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === "NAVIGATE" && typeof event.data.url === "string") {
+        try {
+          const parsed = new URL(event.data.url, window.location.origin);
+          const view = parseViewFromSearch(parsed.search);
+          const tab = parseSettingsTabFromSearch(parsed.search);
+          const leadId = Number(parsed.searchParams.get("lead")) || undefined;
+          const quoteId = Number(parsed.searchParams.get("quote")) || undefined;
+          const projectId = Number(parsed.searchParams.get("project")) || undefined;
+          navigateWithUrl(view, undefined, { tab });
+          if (quoteId) setPreviewQuoteId(quoteId);
+          else if (projectId) setProjectLeadId(projectId);
+          else if (leadId) {
+            setSelectedId(leadId);
+            if (view !== "dashboard") setDrawerOpen(true);
+          }
+        } catch {
+          // ignore malformed url
+        }
+      }
+    };
+
+    window.addEventListener("popstate", onPopState);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.addEventListener("message", onSwMessage);
+    }
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.removeEventListener("message", onSwMessage);
+      }
+    };
+  }, [navigateWithUrl]);
+
+  const handleNotificationClickRef = useRef<(n: AppNotification) => void>(() => {});
+
+  const handleNotificationClick = useCallback(
+    (n: AppNotification) => {
+      if (!n.isRead) {
+        void notifRef.current?.markRead(n.id);
+      }
+      if (n.targetView === "settings") {
+        const nextTab = VALID_SETTINGS_TABS.includes(n.targetTab as SettingsTab) ? (n.targetTab as SettingsTab) : "workspace";
+        navigateWithUrl("settings", undefined, { tab: nextTab });
+        return;
+      }
+      if (n.entityType === "quotation" && n.entityId) {
+        if (quotations.some((q) => q.id === n.entityId)) {
+          navigateWithUrl("quotations");
+          setPreviewQuoteId(n.entityId);
+        } else {
+          pendingDeepLinkRef.current = { quote: n.entityId };
+          navigateWithUrl("quotations");
+          void loadBootstrap().catch(() => {});
+        }
+        return;
+      }
+      if (n.entityType === "project" && n.entityId) {
+        if (leads.some((l) => l.id === n.entityId)) {
+          navigateWithUrl("clients");
+          setProjectLeadId(n.entityId);
+        } else {
+          pendingDeepLinkRef.current = { project: n.entityId };
+          navigateWithUrl("clients");
+          void loadBootstrap().catch(() => {});
+        }
+        return;
+      }
+      if (n.entityType === "lead" && n.entityId) {
+        const dest = n.targetView || "leads";
+        if (leads.some((l) => l.id === n.entityId)) {
+          navigateWithUrl(dest);
+          setSelectedId(n.entityId);
+          if (dest === "dashboard") {
+            window.setTimeout(() => document.getElementById("detailPanel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
+          } else {
+            setDrawerOpen(true);
+          }
+        } else {
+          pendingDeepLinkRef.current = { lead: n.entityId };
+          navigateWithUrl(dest);
+          void loadBootstrap().catch(() => {});
+        }
+        return;
+      }
+      navigateWithUrl(n.targetView || "dashboard");
+    },
+    [leads, quotations, navigateWithUrl, loadBootstrap]
+  );
+
+  useEffect(() => {
+    handleNotificationClickRef.current = handleNotificationClick;
+  }, [handleNotificationClick]);
+
+  const notificationsHook = useNotifications({
+    userId: currentUser?.id ?? null,
+    enabled: authState === "authenticated",
+    onIncoming: (n) => {
+      showToast(`${n.title} — ${n.body}`, false, {
+        label: "View",
+        onClick: () => handleNotificationClickRef.current(n),
+      });
+    },
+    onRefreshWorkspace: () => {
+      void loadBootstrap().catch(() => {
+        // silent background sync
+      });
+    },
+  });
+
+  const notifRef = useRef<typeof notificationsHook | null>(null);
+  useEffect(() => {
+    notifRef.current = notificationsHook;
+  }, [notificationsHook]);
 
   useEffect(() => {
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
@@ -255,10 +473,8 @@ export default function App() {
 
   const clientCount = useMemo(() => leads.filter((l) => l.stage === "Won").length, [leads]);
 
-  function handleNavigate(view: ViewName, presetStage?: string) {
-    if (presetStage) setLeadStageFilter(presetStage);
-    setActiveView(view);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function handleNavigate(view: ViewName, presetStage?: string, opts?: { tab?: SettingsTab }) {
+    navigateWithUrl(view, presetStage, opts);
   }
 
   function handleCycleTheme() {
@@ -617,71 +833,86 @@ export default function App() {
 
   if (authState === "loading") {
     return (
-      <div className="boot-loader">
-        <div style={{ textAlign: "center" }}>
-          <div className="spinner" />
-          Loading workspace…
-        </div>
-      </div>
+      <SplashScreen
+        brandName={settings?.brandName || authInfo?.workspace.brandName || "Nexford Technologies"}
+        brandMark={settings?.brandMark || authInfo?.workspace.brandMark || "NF"}
+      />
     );
   }
 
+  const splashOverlay = showSplash ? (
+    <SplashScreen
+      brandName={settings?.brandName || authInfo?.workspace.brandName || "Nexford Technologies"}
+      brandMark={settings?.brandMark || authInfo?.workspace.brandMark || "NF"}
+      fading={splashFading}
+    />
+  ) : null;
+
   if (authState === "pending" && currentUser) {
     return (
-      <div className="boot-loader" style={{ padding: 24 }}>
-        <div className="auth-card" style={{ textAlign: "center" }}>
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-            <BrandMark mark="NF" size={48} />
-          </div>
-          <ShieldAlert size={34} style={{ color: "var(--amber)", margin: "0 auto 10px" }} />
-          <h2>Approval pending</h2>
-          <p className="sub">
-            Hi <b>{currentUser.name}</b> ({currentUser.email}), your account is created and waiting for a workspace owner or admin to activate access in <b>Settings &rarr; Team</b>.
-          </p>
-          <div className="modal-actions">
-            <button type="button" className="btn primary" onClick={() => void checkAuth()}>
-              <RefreshCw size={15} /> Check status
-            </button>
-            <button type="button" className="btn" onClick={() => void handleLogout()}>
-              <LogOut size={15} /> Sign out
-            </button>
+      <>
+        {splashOverlay}
+        <div className="boot-loader">
+          <div className="auth-card" style={{ textAlign: "center" }}>
+            <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+              <BrandMark mark="NF" size={48} />
+            </div>
+            <ShieldAlert size={34} style={{ color: "var(--amber)", margin: "0 auto 10px" }} />
+            <h2>Approval pending</h2>
+            <p className="sub">
+              Hi <b>{currentUser.name}</b> ({currentUser.email}), your account is created and waiting for a workspace owner or admin to activate access in <b>Settings &rarr; Team</b>.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="btn primary" onClick={() => void checkAuth()}>
+                <RefreshCw size={15} /> Check status
+              </button>
+              <button type="button" className="btn" onClick={() => void handleLogout()}>
+                <LogOut size={15} /> Sign out
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      </>
     );
   }
 
   if (authState === "recovery") {
     return (
-      <AuthScreen
-        workspace={authInfo?.workspace || { brandName: "Nexford Technologies", brandMark: "NF" }}
-        initialMode="reset"
-        onAuthenticated={async () => {
-          await checkAuth();
-        }}
-        onResetComplete={() => {
-          window.history.replaceState({}, document.title, window.location.pathname);
-          void checkAuth();
-        }}
-      />
+      <>
+        {splashOverlay}
+        <AuthScreen
+          workspace={authInfo?.workspace || { brandName: "Nexford Technologies", brandMark: "NF" }}
+          initialMode="reset"
+          onAuthenticated={async () => {
+            await checkAuth();
+          }}
+          onResetComplete={() => {
+            window.history.replaceState({}, document.title, window.location.pathname);
+            void checkAuth();
+          }}
+        />
+      </>
     );
   }
 
   if (authState === "guest" || !currentUser || !settings) {
     return (
-      <AuthScreen
-        workspace={authInfo?.workspace || { brandName: "Nexford Technologies", brandMark: "NF" }}
-        onAuthenticated={async (user) => {
-          setCurrentUser(user);
-          if (!user.isActive) {
-            setAuthState("pending");
-            return;
-          }
-          await loadBootstrap();
-          setAuthState("authenticated");
-          showToast(`Welcome, ${user.name.split(/\s+/)[0]}!`);
-        }}
-      />
+      <>
+        {splashOverlay}
+        <AuthScreen
+          workspace={authInfo?.workspace || { brandName: "Nexford Technologies", brandMark: "NF" }}
+          onAuthenticated={async (user) => {
+            setCurrentUser(user);
+            if (!user.isActive) {
+              setAuthState("pending");
+              return;
+            }
+            await loadBootstrap();
+            setAuthState("authenticated");
+            showToast(`Welcome, ${user.name.split(/\s+/)[0]}!`);
+          }}
+        />
+      </>
     );
   }
 
@@ -712,9 +943,10 @@ export default function App() {
 
   return (
     <div className="app">
+      {splashOverlay}
       <Sidebar
         activeView={activeView}
-        onNavigate={(v) => handleNavigate(v)}
+        onNavigate={(v, opts) => handleNavigate(v, undefined, opts)}
         settings={settings}
         user={currentUser}
         leadCount={leads.length}
@@ -740,6 +972,19 @@ export default function App() {
           searchInputRef={searchInputRef}
           leads={leads}
           quotations={quotations}
+          notifications={notificationsHook.notifications}
+          unreadCount={notificationsHook.unreadCount}
+          browserPermission={notificationsHook.browserPermission}
+          onEnableBrowserAlerts={async () => {
+            const res = await notificationsHook.enableBrowserAlerts();
+            if (res === "granted") showToast("Device notifications enabled");
+            else if (res === "denied") showToast("Permission blocked in browser settings", true);
+            return res;
+          }}
+          onNotificationClick={handleNotificationClick}
+          onMarkAllRead={() => void notificationsHook.markAllRead()}
+          onClearRead={() => void notificationsHook.clearRead()}
+          onDeleteNotification={(id) => void notificationsHook.removeNotification(id)}
           onAddLead={() => setLeadModal({ open: true, lead: null })}
           onOpenLead={handleSelectLead}
           onCompleteFollowup={(lid) => {
@@ -861,6 +1106,22 @@ export default function App() {
             isInstalled={pwa.isInstalled}
             isIosInstallable={pwa.isIosInstallable}
             onInstall={() => void pwa.promptInstall()}
+            onLogout={() => void handleLogout()}
+            activeTab={settingsTab}
+            onTabChange={(nextTab) => {
+              setSettingsTab(nextTab);
+              const params = new URLSearchParams();
+              params.set("view", "settings");
+              if (nextTab !== "workspace") params.set("tab", nextTab);
+              window.history.replaceState({ view: "settings", tab: nextTab }, "", `${window.location.pathname}?${params.toString()}`);
+            }}
+            browserPermission={notificationsHook.browserPermission}
+            browserAlertsEnabled={notificationsHook.browserAlertsEnabled}
+            onEnableBrowserAlerts={notificationsHook.enableBrowserAlerts}
+            onToggleBrowserAlerts={notificationsHook.toggleBrowserAlerts}
+            onSendTestNotification={notificationsHook.sendTestNotification}
+            notificationCount={notificationsHook.notifications.length}
+            unreadNotificationCount={notificationsHook.unreadCount}
           />
         )}
       </main>
@@ -874,8 +1135,8 @@ export default function App() {
                 className="btn sm"
                 onClick={() => {
                   setDrawerOpen(false);
-                  handleNavigate("dashboard");
-                  setTimeout(() => document.getElementById("detailPanel")?.scrollIntoView({ behavior: "smooth" }), 80);
+                  navigateWithUrl("dashboard", undefined, { skipScroll: true });
+                  window.setTimeout(() => document.getElementById("detailPanel")?.scrollIntoView({ behavior: "smooth", block: "start" }), 90);
                 }}
               >
                 Open in Pipeline
@@ -958,7 +1219,20 @@ export default function App() {
 
       {toast && (
         <div className={`toast${toast.isError ? " error" : ""}`} role="status" aria-live="polite">
-          {toast.msg}
+          <span className="toast-msg">{toast.msg}</span>
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              className="toast-act"
+              onClick={() => {
+                const fn = toast.onAction;
+                setToast(null);
+                fn?.();
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
         </div>
       )}
     </div>

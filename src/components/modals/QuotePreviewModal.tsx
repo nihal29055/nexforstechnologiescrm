@@ -45,7 +45,7 @@ function QuoteSheet({ quote, lead, settings, owner }: { quote: Quotation; lead: 
           {lead?.phone && <p>{lead.phone}</p>}
           {lead?.email && <p>{lead.email}</p>}
         </div>
-        <div style={{ textAlign: "right" }}>
+        <div className="qs-meta-right">
           <span>Proposal details</span>
           <b>{quote.title}</b>
           <p>Issue date: {formatLongDate(quote.sentDate)}</p>
@@ -53,28 +53,30 @@ function QuoteSheet({ quote, lead, settings, owner }: { quote: Quotation; lead: 
         </div>
       </div>
 
-      <table className="qs-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Description</th>
-            <th className="r">Qty</th>
-            <th className="r">Rate</th>
-            <th className="r">Amount</th>
-          </tr>
-        </thead>
-        <tbody>
-          {quote.items.map((it, i) => (
-            <tr key={i}>
-              <td>{i + 1}</td>
-              <td>{it.desc}</td>
-              <td className="r">{it.qty}</td>
-              <td className="r">{inr(it.rate)}</td>
-              <td className="r">{inr(Math.round(it.qty * it.rate))}</td>
+      <div className="qs-table-wrap">
+        <table className="qs-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Description</th>
+              <th className="r">Qty</th>
+              <th className="r">Rate</th>
+              <th className="r">Amount</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {quote.items.map((it, i) => (
+              <tr key={i}>
+                <td>{i + 1}</td>
+                <td>{it.desc}</td>
+                <td className="r">{it.qty}</td>
+                <td className="r">{inr(it.rate)}</td>
+                <td className="r">{inr(Math.round(it.qty * it.rate))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
       <div className="qs-sum">
         <div>

@@ -82,7 +82,7 @@ export default function QuoteModal({ quote, leads, settings, preselectLeadId, on
         <div className="modal-head">
           <div>
             <h2>{quote ? `Edit quotation ${quote.qNo}` : "Create quotation"}</h2>
-            <p className="sub">Itemized quote with discounts and GST calculated server-side too.</p>
+            <p className="sub">Itemized quote with automatic discounts and GST calculation.</p>
           </div>
           <button type="button" className="close-x" onClick={onClose} aria-label="Close">
             &times;
@@ -156,7 +156,7 @@ export default function QuoteModal({ quote, leads, settings, preselectLeadId, on
           </div>
 
           <div className="divider-label">Line items</div>
-          <div style={{ overflowX: "auto" }}>
+          <div className="items-table-wrap">
             <table className="items-table">
               <thead>
                 <tr>
@@ -170,7 +170,7 @@ export default function QuoteModal({ quote, leads, settings, preselectLeadId, on
               <tbody>
                 {items.map((it, idx) => (
                   <tr key={idx}>
-                    <td>
+                    <td className="item-desc-cell" data-label="Description">
                       <input
                         type="text"
                         value={it.desc}
@@ -179,7 +179,7 @@ export default function QuoteModal({ quote, leads, settings, preselectLeadId, on
                         required
                       />
                     </td>
-                    <td>
+                    <td className="item-qty-cell" data-label="Qty">
                       <input
                         type="number"
                         className="num"
@@ -189,7 +189,7 @@ export default function QuoteModal({ quote, leads, settings, preselectLeadId, on
                         onChange={(e) => updateItem(idx, { qty: parseFloat(e.target.value) || 0 })}
                       />
                     </td>
-                    <td>
+                    <td className="item-rate-cell" data-label="Rate (₹)">
                       <input
                         type="number"
                         className="num"
@@ -199,10 +199,10 @@ export default function QuoteModal({ quote, leads, settings, preselectLeadId, on
                         onChange={(e) => updateItem(idx, { rate: parseFloat(e.target.value) || 0 })}
                       />
                     </td>
-                    <td className="num" style={{ fontWeight: 700, whiteSpace: "nowrap", paddingRight: 6 }}>
+                    <td className="num item-amt-cell" data-label="Amount" style={{ fontWeight: 700, whiteSpace: "nowrap", paddingRight: 6 }}>
                       {inr(Math.round((it.qty || 0) * (it.rate || 0)))}
                     </td>
-                    <td>
+                    <td className="item-del-cell">
                       <button
                         type="button"
                         className="mini-btn del"

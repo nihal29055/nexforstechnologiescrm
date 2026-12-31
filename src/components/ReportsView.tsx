@@ -91,26 +91,30 @@ export default function ReportsView({ data }: Props) {
               </p>
             </div>
           </div>
-          <div className="bar-chart">
-            {summary.monthlyTarget > 0 && (
-              <div className="target-line" style={{ bottom: `${targetLinePct}%` }}>
-                <span>Goal {inrShort(summary.monthlyTarget)}</span>
+          <div className="bar-chart-scroll">
+            <div className="bar-chart-inner">
+              <div className="bar-chart">
+                {summary.monthlyTarget > 0 && (
+                  <div className="target-line" style={{ bottom: `${targetLinePct}%` }}>
+                    <span>Goal {inrShort(summary.monthlyTarget)}</span>
+                  </div>
+                )}
+                {monthly.map((m) => {
+                  const hPct = Math.round((m.revenue / maxMonthRev) * 100);
+                  return (
+                    <div key={m.month} className="bar-col" title={`${m.label}: ${inr(m.revenue)} (${m.deals} won, ${m.newLeads} new leads)`}>
+                      <span className="bar-val">{m.revenue > 0 ? inrShort(m.revenue) : ""}</span>
+                      <div className="bar-rect" style={{ height: `${Math.max(m.revenue > 0 ? 6 : 2, hPct)}%`, opacity: m.revenue > 0 ? 1 : 0.25 }} />
+                    </div>
+                  );
+                })}
               </div>
-            )}
-            {monthly.map((m) => {
-              const hPct = Math.round((m.revenue / maxMonthRev) * 100);
-              return (
-                <div key={m.month} className="bar-col" title={`${m.label}: ${inr(m.revenue)} (${m.deals} won, ${m.newLeads} new leads)`}>
-                  <span className="bar-val">{m.revenue > 0 ? inrShort(m.revenue) : ""}</span>
-                  <div className="bar-rect" style={{ height: `${Math.max(m.revenue > 0 ? 6 : 2, hPct)}%`, opacity: m.revenue > 0 ? 1 : 0.25 }} />
-                </div>
-              );
-            })}
-          </div>
-          <div className="bar-labels-row">
-            {monthly.map((m) => (
-              <span key={m.month}>{m.label}</span>
-            ))}
+              <div className="bar-labels-row">
+                {monthly.map((m) => (
+                  <span key={m.month}>{m.label}</span>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -212,15 +216,15 @@ export default function ReportsView({ data }: Props) {
               <span className="avatar" style={{ background: t.avatarColor }}>
                 {initials(t.name)}
               </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <b style={{ display: "block" }}>{t.name}</b>
-                <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
+              <div className="team-info">
+                <b>{t.name}</b>
+                <span>
                   {t.leads} leads &middot; {t.openDeals} open &middot; {t.wonDeals} won
                 </span>
               </div>
-              <div style={{ textAlign: "right" }}>
-                <b style={{ fontFamily: "Sora, sans-serif", display: "block", color: "var(--green)" }}>{inrShort(t.wonValue)}</b>
-                <span style={{ fontSize: 11.5, color: "var(--muted)" }}>Pipe: {inrShort(t.pipelineValue)}</span>
+              <div className="team-rev">
+                <b style={{ color: "var(--green)" }}>{inrShort(t.wonValue)}</b>
+                <span>Pipe: {inrShort(t.pipelineValue)}</span>
               </div>
             </div>
           ))}

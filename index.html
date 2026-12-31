@@ -26,9 +26,25 @@
       } catch (_) {}
     })();
   </script>
+  <style>
+    .nf-boot-splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,rgba(16,185,129,.20),transparent 52%),linear-gradient(160deg,#0c1411 0%,#070b0a 58%,#061e16 100%);color:#edf4f1;font-family:"Sora","Manrope",system-ui,sans-serif;z-index:200;padding:24px;text-align:center}
+    .nf-boot-splash img{width:88px;height:88px;border-radius:24px;border:1px solid rgba(52,211,153,.35);box-shadow:0 20px 46px -14px rgba(16,185,129,.55),0 0 0 8px rgba(16,185,129,.07);object-fit:cover;background:#0a0f0e}
+    .nf-boot-splash h1{margin:20px 0 6px;font-size:24px;font-weight:800;letter-spacing:-.025em;color:#fff;line-height:1.15}
+    .nf-boot-splash p{margin:0;font-size:11.5px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#6ee7b7}
+    .nf-boot-bar{width:148px;height:3px;border-radius:999px;background:rgba(255,255,255,.1);margin-top:28px;overflow:hidden;position:relative}
+    .nf-boot-bar::after{content:"";position:absolute;inset:0 auto 0 -45%;width:45%;border-radius:999px;background:linear-gradient(90deg,transparent,#10b981,#6ee7b7,transparent);animation:nfSlide 1.15s ease-in-out infinite}
+    @keyframes nfSlide{0%{left:-45%}100%{left:105%}}
+  </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div class="nf-boot-splash" aria-label="Loading Nexford Technologies CRM">
+      <img src="/nexford-logo.png" alt="Nexford Technologies" width="88" height="88" />
+      <h1>Nexford Technologies</h1>
+      <p>Sales CRM</p>
+      <div class="nf-boot-bar" aria-hidden="true"></div>
+    </div>
+  </div>
   <div id="printRoot"></div>
   <script type="module" src="/src/main.tsx"></script>
 </body>
