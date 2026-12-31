@@ -15,10 +15,12 @@ import ProjectModal from "./components/modals/ProjectModal";
 import QuoteModal from "./components/modals/QuoteModal";
 import QuotePreviewModal from "./components/modals/QuotePreviewModal";
 import QuotationsView from "./components/QuotationsView";
+import PwaBanners from "./components/PwaBanners";
 import ReportsView from "./components/ReportsView";
 import SettingsView from "./components/SettingsView";
 import Sidebar from "./components/Sidebar";
 import Topbar from "./components/Topbar";
+import { usePwa } from "./hooks/usePwa";
 import { supabase } from "./supabase";
 import type {
   AuthMeResponse,
@@ -80,7 +82,12 @@ export default function App() {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
 
-  const [activeView, setActiveView] = useState<ViewName>("dashboard");
+  const [activeView, setActiveView] = useState<ViewName>(() => {
+    const param = new URLSearchParams(window.location.search).get("view");
+    const valid: ViewName[] = ["dashboard", "leads", "followups", "quotations", "clients", "reports", "settings"];
+    return param && valid.includes(param as ViewName) ? (param as ViewName) : "dashboard";
+  });
+  const pwa = usePwa();
   const [leadStageFilter, setLeadStageFilter] = useState("All");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -690,9 +697,12 @@ export default function App() {
         theme={theme}
         onCycleTheme={handleCycleTheme}
         onLogout={() => void handleLogout()}
+        canInstall={pwa.canInstall}
+        onInstall={() => void pwa.promptInstall()}
       />
 
       <main className="main">
+        <PwaBanners isOffline={pwa.isOffline} updateAvailable={pwa.updateAvailable} onApplyUpdate={pwa.applyUpdate} />
         <Topbar
           activeView={activeView}
           user={currentUser}
@@ -818,6 +828,10 @@ export default function App() {
             onBootstrapReplaced={applyBootstrap}
             onToast={showToast}
             onConfirm={setConfirmOpts}
+            canInstall={pwa.canInstall}
+            isInstalled={pwa.isInstalled}
+            isIosInstallable={pwa.isIosInstallable}
+            onInstall={() => void pwa.promptInstall()}
           />
         )}
       </main>

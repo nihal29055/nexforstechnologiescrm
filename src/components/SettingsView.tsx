@@ -15,6 +15,10 @@ interface Props {
   onBootstrapReplaced: (data: BootstrapPayload) => void;
   onToast: (msg: string, isError?: boolean) => void;
   onConfirm: (opts: ConfirmOptions) => void;
+  canInstall: boolean;
+  isInstalled: boolean;
+  isIosInstallable: boolean;
+  onInstall: () => void;
 }
 
 type Tab = "workspace" | "team" | "security" | "data";
@@ -29,6 +33,10 @@ export default function SettingsView({
   onBootstrapReplaced,
   onToast,
   onConfirm,
+  canInstall,
+  isInstalled,
+  isIosInstallable,
+  onInstall,
 }: Props) {
   const { settings, users, leads, quotations } = data;
   const isAdmin = currentUser.role === "owner" || currentUser.role === "admin";
@@ -231,6 +239,26 @@ export default function SettingsView({
               Only workspace owners and admins can modify brand and target settings.
             </p>
           )}
+
+          <div className="pwa-install-box">
+            <div>
+              <b>{isInstalled ? "App installed" : "Install Nexford CRM"}</b>
+              <span>
+                {isInstalled
+                  ? "Running in standalone app mode on this device."
+                  : isIosInstallable
+                    ? "In Safari, tap Share → Add to Home Screen to install."
+                    : canInstall
+                      ? "Install to your home screen or desktop for faster app-like access."
+                      : "Use your browser menu (Install app / Add to Home screen) anytime."}
+              </span>
+            </div>
+            {canInstall && (
+              <button type="button" className="btn sm primary" onClick={onInstall}>
+                <Download size={14} /> Install app
+              </button>
+            )}
+          </div>
         </form>
       )}
 

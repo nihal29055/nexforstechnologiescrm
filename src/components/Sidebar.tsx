@@ -11,6 +11,7 @@ import {
   Monitor,
   LogOut,
   Pencil,
+  Download,
 } from "lucide-react";
 import type { Settings, ThemeMode, User, ViewName } from "../types";
 import { initials, inrShort } from "../utils";
@@ -30,6 +31,8 @@ interface Props {
   theme: ThemeMode;
   onCycleTheme: () => void;
   onLogout: () => void;
+  canInstall: boolean;
+  onInstall: () => void;
 }
 
 export default function Sidebar({
@@ -46,6 +49,8 @@ export default function Sidebar({
   theme,
   onCycleTheme,
   onLogout,
+  canInstall,
+  onInstall,
 }: Props) {
   const target = Math.max(0, settings.monthlyTarget || 0);
   const pct = target > 0 ? Math.round((wonThisMonth / target) * 100) : 0;
@@ -125,6 +130,13 @@ export default function Sidebar({
           </small>
         </div>
 
+        {canInstall && (
+          <button type="button" className="install-side-btn" onClick={onInstall}>
+            <Download size={14} />
+            Install app
+          </button>
+        )}
+
         <div className="side-tools">
           <button type="button" className="side-tool-btn" onClick={onCycleTheme} title="Switch theme">
             <ThemeIcon size={14} />
@@ -137,6 +149,11 @@ export default function Sidebar({
         </div>
 
         <div className="mobile-tools">
+          {canInstall && (
+            <button type="button" className="side-tool-btn" onClick={onInstall} aria-label="Install app" title="Install app">
+              <Download size={15} />
+            </button>
+          )}
           <button type="button" className="side-tool-btn" onClick={() => onNavigate("reports")} aria-label="Reports">
             <BarChart3 size={15} />
           </button>

@@ -41,6 +41,12 @@ The app is connected directly to **Supabase Auth + Postgres** via `@supabase/sup
 
 *(The local Express/SQLite server in `server/` remains available if you ever want an offline local-only option via `npm run dev` or `npm start`.)*
 
+## PWA Support (Installable App)
+- Web App Manifest: [public/manifest.webmanifest](public/manifest.webmanifest) with `192×192`, `512×512`, maskable adaptive icons, `180×180` Apple touch icon, and app shortcuts (`Leads`, `Follow-ups`, `Quotations`).
+- Service Worker: [public/sw.js](public/sw.js) registers automatically in production builds (`npm run build`), caches the app shell & static assets for fast loading and offline fallback, and **never caches auth or database API requests**.
+- In-app install button (Sidebar, mobile header, Settings), iOS Safari instructions, offline status banner, and one-click **Update now** prompt when a new build is deployed.
+- To test the service worker locally after building: `npx vite preview` (or serve `dist/` over HTTPS in production, ensuring `/sw.js` is served with `Cache-Control: no-cache`).
+
 ## Scripts
 - `npm run dev` — Run Express API + Vite dev server together
 - `npm run build` — Build frontend bundle into `dist/`
